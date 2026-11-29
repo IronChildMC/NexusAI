@@ -1,7 +1,5 @@
 # TÉRMINOS Y CONDICIONES DE USO — NEXUS AI
 
-**Última actualización: 29 de noviembre de 2026**
-
 ## 1. Información general
 
 NEXUS AI es un proyecto independiente de inteligencia artificial que permite a sus usuarios mantener conversaciones con modelos de IA, generar imágenes, consultar archivos y utilizar otras herramientas disponibles dentro de la plataforma.
@@ -281,3 +279,4 @@ Si el usuario no está de acuerdo con estas condiciones, deberá dejar de utiliz
 **NEXUS AI — Proyecto independiente de inteligencia artificial.**
 
 Contacto para incidencias: jacogalcraft@outlook.com
+Pagina oficial de Github: https://github.com/IronChildMC/NexusAI
