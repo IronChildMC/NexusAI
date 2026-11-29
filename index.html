@@ -41,6 +41,9 @@
 *::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#9b7bff,#6249b5);border:2px solid #10121d;border-radius:10px}
 *::-webkit-scrollbar-thumb:hover{background:#b29cff}
 #messages,#history,.panel,.table-wrap,.message-body pre{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#7861bd #10121d}
+
+.safety-pill{display:inline-flex;align-items:center;padding:5px 8px;border-radius:8px;font-size:11px;font-weight:750;white-space:normal;line-height:1.35}.safety-ok{background:#12352c;color:#79e6b9}.safety-warn{background:#3a2c16;color:#ffd27b}.safety-block{background:#401c29;color:#ff9bad}.safety-cell{white-space:normal;min-width:145px;max-width:230px;line-height:1.45}.reset-safety-btn{background:#202d42;color:#b9d7ff;border:1px solid #385477;border-radius:8px;padding:8px 10px;font-size:11px}.blocked-screen{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 50% 10%,#492039 0,transparent 55%),#080910}.blocked-card{width:min(520px,100%);padding:34px;background:linear-gradient(145deg,#191522,#10121d);border:1px solid #ff718b55;border-radius:22px;box-shadow:0 24px 90px #000b;text-align:center}.blocked-icon{width:58px;height:58px;border-radius:18px;margin:0 auto 18px;display:grid;place-items:center;background:#47202c;color:#ff9bad;font-size:28px}.blocked-card h1{font-size:25px;margin:0 0 10px}.blocked-card p{color:#b8b5c8;line-height:1.6}.blocked-countdown{font-size:clamp(25px,7vw,38px);font-weight:850;letter-spacing:1px;color:#ff9bad;margin:22px 0}.blocked-reason{padding:12px;background:#ffffff09;border:1px solid #ffffff12;border-radius:10px;font-size:13px;color:#ddd5e8;margin:16px 0}.blocked-card button{width:100%;margin-top:10px}
+
 </style>
 </head>
 <body>
@@ -188,13 +191,16 @@
          <th>Usuario</th>
          <th>Usos hoy</th>
          <th>Extra disponible</th>
+         <th>Avisos</th>
+         <th>Estado</th>
+         <th>Motivo</th>
          <th>Imágenes</th>
          <th>Archivos</th>
          <th>Regalar</th>
          <th>Acciones</th>
         </tr>
        </thead>
-       <tbody id="usersTable"><tr><td colspan="7">Cargando...</td></tr></tbody>
+       <tbody id="usersTable"><tr><td colspan="10">Cargando...</td></tr></tbody>
       </table>
      </div>
     </div>
@@ -213,6 +219,7 @@
  </main>
 </div>
 
+<div id="blockedScreen" class="blocked-screen hidden"><div class="blocked-card"><div class="blocked-icon">!</div><h1>Cuenta bloqueada temporalmente</h1><p id="blockedUsername"></p><div class="blocked-countdown" id="blockedCountdown">Calculando...</div><div class="blocked-reason" id="blockedReason">La cuenta tiene una restricción activa.</div><p>Tus conversaciones y datos se conservan. Podrás volver a utilizar NEXUS cuando termine el bloqueo.</p><button class="primary" onclick="logout()">Cerrar sesión</button></div></div>
 <div id="toast"></div>
 
 <script>
@@ -252,9 +259,16 @@ async function api(path,data={}){
  });
  let result={};
  try{result=await response.json()}catch{}
- if(!response.ok)throw new Error(result.error||"Error de conexión");
+ if(!response.ok){
+  const error=new Error(result.error||"Error de conexión");
+  error.status=response.status;
+  error.data=result;
+  if(result.accountBlocked)showBlockedScreen(result.safety||result,currentUser?.username);
+  throw error;
+ }
  return result;
-}async function apiUpload(path,formData){
+}
+async function apiUpload(path,formData){
  const response=await fetch(API_URL+path,{
   method:"POST",
   headers:{"Authorization":"Bearer "+token,"X-Nexus-Device":getNexusDeviceId()},
@@ -262,7 +276,13 @@ async function api(path,data={}){
  });
  let result={};
  try{result=await response.json()}catch{}
- if(!response.ok)throw new Error(result.error||"Error de conexión");
+ if(!response.ok){
+  const error=new Error(result.error||"Error de conexión");
+  error.status=response.status;
+  error.data=result;
+  if(result.accountBlocked)showBlockedScreen(result.safety||result,currentUser?.username);
+  throw error;
+ }
  return result;
 }
 
@@ -305,6 +325,7 @@ async function generateImage(){
  button.textContent="Generando imagen...";
  try{
   const data=await api("/api/images/generate",{prompt:prompt.trim()});
+  if(data.moderationNotice){toast(data.moderationNotice);if(data.safety?.accountBlocked){showBlockedScreen(data.safety,currentUser?.username);return;}}
   updateUsage(data.usage);
 
   const box=document.getElementById("messages");
@@ -368,7 +389,9 @@ async function login(){
   if(!r.ok)throw new Error(d.error);
   token=d.token;
   localStorage.setItem("nexus_token",token);
-  await startApp(d.user,d.usage);
+  currentUser=d.user;
+  if(d.safety?.accountBlocked){showBlockedScreen(d.safety,d.user?.username);return;}
+  await startApp(d.user,d.usage,d.safety);
  }catch(e){toast(e.message||"No se pudo iniciar sesión")}
 }
 
@@ -385,12 +408,16 @@ async function register(){
   if(!r.ok)throw new Error(d.error);
   token=d.token;
   localStorage.setItem("nexus_token",token);
-  await startApp(d.user,d.usage);
+  currentUser=d.user;
+  if(d.safety?.accountBlocked){showBlockedScreen(d.safety,d.user?.username);return;}
+  await startApp(d.user,d.usage,d.safety);
  }catch(e){toast(e.message||"No se pudo crear la cuenta")}
 }
 
-async function startApp(user,usage){
+async function startApp(user,usage,safety=null){
  currentUser=user;
+ if(safety?.accountBlocked){showBlockedScreen(safety,user?.username);return;}
+ document.getElementById("blockedScreen")?.classList.add("hidden");
  document.getElementById("auth").classList.add("hidden");
  document.getElementById("app").classList.remove("hidden");
  document.getElementById("sideUsername").textContent=user.username;
@@ -402,6 +429,31 @@ async function startApp(user,usage){
  syncModelUI();
  await loadHistory();
  newChat();
+}
+
+
+let blockedCountdownTimer=null;
+function showBlockedScreen(safety={},username=""){
+ const screen=document.getElementById("blockedScreen");
+ if(!screen)return;
+ currentUser=currentUser||{username,admin:false};
+ document.getElementById("auth")?.classList.add("hidden");
+ document.getElementById("app")?.classList.add("hidden");
+ screen.classList.remove("hidden");
+ document.getElementById("blockedUsername").textContent=username?"Cuenta: "+username:"Esta cuenta tiene una restricción activa.";
+ document.getElementById("blockedReason").textContent=safety.lastReason||safety.last_reason||"Se ha alcanzado el límite de avisos de la cuenta.";
+ const raw=safety.restrictionUntil??safety.restriction_until;
+ const until=raw?Number(raw)*1000:0;
+ const countdown=document.getElementById("blockedCountdown");
+ if(blockedCountdownTimer)clearInterval(blockedCountdownTimer);
+ const update=()=>{
+  const left=Math.max(0,until-Date.now());
+  if(!until){countdown.textContent="Bloqueo activo";return;}
+  if(left<=0){countdown.textContent="Bloqueo finalizado";clearInterval(blockedCountdownTimer);return;}
+  const total=Math.floor(left/1000),days=Math.floor(total/86400),hours=Math.floor((total%86400)/3600),mins=Math.floor((total%3600)/60),secs=total%60;
+  countdown.textContent=(days?days+"d ":"")+String(hours).padStart(2,"0")+":"+String(mins).padStart(2,"0")+":"+String(secs).padStart(2,"0");
+ };
+ update();blockedCountdownTimer=setInterval(update,1000);
 }
 
 function updateUsage(usage){
@@ -422,8 +474,11 @@ async function checkSession(){
  if(!token)return;
  try{
   const d=await api("/api/me");
-  await startApp(d.user,d.usage);
- }catch{
+  currentUser=d.user;
+  if(d.safety?.accountBlocked){showBlockedScreen(d.safety,d.user?.username);return;}
+  await startApp(d.user,d.usage,d.safety);
+ }catch(error){
+  if(error.data?.accountBlocked){showBlockedScreen(error.data.safety||error.data,currentUser?.username);return;}
   token="";
   localStorage.removeItem("nexus_token");
  }
@@ -546,6 +601,7 @@ async function sendMessage(){
    fileContext:pendingFileContext,
    model:selectedModel
   });
+  if(d.moderationNotice){toast(d.moderationNotice);if(d.safety?.accountBlocked){showBlockedScreen(d.safety,currentUser?.username);return;}}
   currentConversation=d.conversationId;
   pendingFileContext="";
   pendingFileName="";
@@ -699,112 +755,63 @@ async function savePreferences(){
 async function loadAdminStats(){
  if(!currentUser?.admin)return;
  const table=document.getElementById("usersTable");
- table.innerHTML="<tr><td colspan='7'>Cargando...</td></tr>";
+ table.innerHTML="<tr><td colspan='10'>Cargando...</td></tr>";
  try{
   const d=await api("/api/admin/stats");
   document.getElementById("totalUsers").textContent=d.totalUsers;
   document.getElementById("maxUsers").textContent=d.maxUsers;
   document.getElementById("messagesToday").textContent=d.messagesToday;
   table.innerHTML="";
-
   (d.users||[]).forEach(u=>{
    const tr=document.createElement("tr");
-
-   const name=document.createElement("td");
-   name.textContent=u.username;
-
-   const count=document.createElement("td");
-   count.textContent=u.messages_today??0;
-
+   const name=document.createElement("td");name.textContent=u.username;
+   const count=document.createElement("td");count.textContent=u.messages_today??0;
    const bonus=document.createElement("td");
    const bonusCount=Number(u.bonus_messages??u.bonusMessages??0);
    bonus.textContent=bonusCount>0?`${bonusCount} mensajes`:"Ninguno";
    if(bonusCount>0)bonus.className="pending-gift";
-
-   const images=document.createElement("td");
-   images.textContent=Number(u.images_created||0);
-
-   const files=document.createElement("td");
-   files.textContent=Number(u.files_uploaded||0);
-
-   const giftCell=document.createElement("td");
-   const actions=document.createElement("td");
-
+   const warnings=Number(u.warnings||0);
+   const warningsCell=document.createElement("td");warningsCell.textContent=`${warnings}/3`;
+   const level=Number(u.restriction_level||0);
+   const until=u.restriction_until==null?0:Number(u.restriction_until)*1000;
+   const active=level>0&&until>Date.now();
+   let stateText="Sin avisos",stateClass="safety-ok";
+   if(active&&level>=3){stateText="Cuenta bloqueada";stateClass="safety-block";}
+   else if(active&&level>=2){stateText="Imágenes, regalos y Smart/Ultra bloqueados";stateClass="safety-block";}
+   else if(active&&level>=1){stateText="Imágenes y regalos bloqueados";stateClass="safety-warn";}
+   else if(warnings>0){stateText="Sin bloqueo activo";stateClass="safety-warn";}
+   const state=document.createElement("td");state.className="safety-cell";
+   const pill=document.createElement("span");pill.className="safety-pill "+stateClass;pill.textContent=stateText;state.appendChild(pill);
+   const reason=document.createElement("td");reason.className="safety-cell";reason.textContent=u.last_reason||"—";
+   if(active&&until){const date=document.createElement("small");date.style.display="block";date.style.color="#a9a4ba";date.textContent="Hasta: "+new Date(until).toLocaleString("es-ES");state.appendChild(date);}
+   const images=document.createElement("td");images.textContent=Number(u.images_created||0);
+   const files=document.createElement("td");files.textContent=Number(u.files_uploaded||0);
+   const giftCell=document.createElement("td"),actions=document.createElement("td");
    const isAdmin=String(u.username).toLowerCase()==="javi";
-
-   if(isAdmin){
-    giftCell.textContent="—";
-    actions.textContent="Administrador";
-   }else{
-    const select=document.createElement("select");
-    select.className="gift-select";
-    select.setAttribute("aria-label","Cantidad de mensajes para regalar");
-
-    for(let i=1;i<=5;i++){
-     const option=document.createElement("option");
-     option.value=i;
-     option.textContent=i;
-     select.appendChild(option);
-    }
-
-    const giftButton=document.createElement("button");
-    giftButton.className="gift-btn";
-    giftButton.textContent="Regalar";
-    giftButton.disabled=bonusCount>0;
-    giftButton.title=bonusCount>0
-     ?"Primero debe gastar el regalo pendiente"
-     :"Regalar mensajes extra";
-
-    if(bonusCount>0){
-     const pending=document.createElement("small");
-     pending.className="gift-status";
-     pending.textContent="Regalo pendiente";
-     giftCell.appendChild(pending);
-    }
-
+   if(isAdmin){giftCell.textContent="—";actions.textContent="Administrador";}
+   else{
+    const select=document.createElement("select");select.className="gift-select";select.setAttribute("aria-label","Cantidad de mensajes para regalar");
+    for(let i=1;i<=5;i++){const option=document.createElement("option");option.value=i;option.textContent=i;select.appendChild(option);}
+    const giftButton=document.createElement("button");giftButton.className="gift-btn";giftButton.textContent="Regalar";giftButton.disabled=bonusCount>0||(active&&level>=1);giftButton.title=active&&level>=1?"No se pueden enviar regalos durante la restricción":bonusCount>0?"Primero debe gastar el regalo pendiente":"Regalar mensajes extra";
+    if(bonusCount>0){const pending=document.createElement("small");pending.className="gift-status";pending.textContent="Regalo pendiente";giftCell.appendChild(pending);}
     giftButton.onclick=()=>giftMessages(u.id,u.username,Number(select.value),giftButton);
-
-    const giftControls=document.createElement("div");
-    giftControls.className="account-actions";
-    giftControls.append(select,giftButton);
-    giftCell.appendChild(giftControls);
-
-    const deleteButton=document.createElement("button");
-    deleteButton.className="danger";
-    deleteButton.textContent="Eliminar";
-    deleteButton.onclick=()=>deleteAccount(u.id,u.username);
-    actions.appendChild(deleteButton);
+    const giftControls=document.createElement("div");giftControls.className="account-actions";giftControls.append(select,giftButton);giftCell.appendChild(giftControls);
+    if(active){const reset=document.createElement("button");reset.className="reset-safety-btn";reset.textContent="Retirar restricción";reset.onclick=()=>resetUserSafety(u.id,u.username,reset);actions.appendChild(reset);}
+    const deleteButton=document.createElement("button");deleteButton.className="danger";deleteButton.textContent="Eliminar";deleteButton.onclick=()=>deleteAccount(u.id,u.username);actions.appendChild(deleteButton);
    }
-
-   tr.append(name,count,bonus,images,files,giftCell,actions);
-   table.appendChild(tr);
+   tr.append(name,count,bonus,warningsCell,state,reason,images,files,giftCell,actions);table.appendChild(tr);
   });
-
-  if(!d.users?.length){
-   table.innerHTML="<tr><td colspan='7'>No hay cuentas.</td></tr>";
-  }
-
+  if(!d.users?.length)table.innerHTML="<tr><td colspan='10'>No hay cuentas.</td></tr>";
   const bugTable=document.getElementById("bugReportsTable");
-  if(bugTable){
-   bugTable.innerHTML="";
-   const reports=d.bugReports||[];
-   if(!reports.length){bugTable.innerHTML="<tr><td colspan='5'>Todavía no hay informes.</td></tr>";}
-   reports.forEach(report=>{
-    const tr=document.createElement("tr");
-    const number=document.createElement("td");number.textContent="BUG-"+report.bug_number;
-    const category=document.createElement("td");category.textContent=String(report.category_code).padStart(2,"0")+" · "+report.category_name;
-    const username=document.createElement("td");username.textContent=report.username;
-    const description=document.createElement("td");description.textContent=report.description;description.style.whiteSpace="normal";description.style.minWidth="220px";
-    const date=document.createElement("td");date.textContent=report.created_at||"";
-    tr.append(number,category,username,description,date);bugTable.appendChild(tr);
-   });
-  }
- }catch(e){
-  table.innerHTML=`<tr><td colspan="7">${escapeHTML(e.message)}</td></tr>`;
-  const bugTable=document.getElementById("bugReportsTable");
-  if(bugTable)bugTable.innerHTML=`<tr><td colspan="5">${escapeHTML(e.message)}</td></tr>`;
- }
+  if(bugTable){bugTable.innerHTML="";const reports=d.bugReports||[];if(!reports.length)bugTable.innerHTML="<tr><td colspan='5'>Todavía no hay informes.</td></tr>";reports.forEach(report=>{const tr=document.createElement("tr");const number=document.createElement("td");number.textContent="BUG-"+report.bug_number;const category=document.createElement("td");category.textContent=String(report.category_code).padStart(2,"0")+" · "+report.category_name;const username=document.createElement("td");username.textContent=report.username;const description=document.createElement("td");description.textContent=report.description;description.style.whiteSpace="normal";description.style.minWidth="220px";const date=document.createElement("td");date.textContent=report.created_at||"";tr.append(number,category,username,description,date);bugTable.appendChild(tr);});}
+ }catch(e){table.innerHTML=`<tr><td colspan="10">${escapeHTML(e.message)}</td></tr>`;const bugTable=document.getElementById("bugReportsTable");if(bugTable)bugTable.innerHTML=`<tr><td colspan="5">${escapeHTML(e.message)}</td></tr>`;}
+}
 
+async function resetUserSafety(id,username,button){
+ if(!confirm(`¿Retirar el bloqueo temporal de "${username}"? Los avisos acumulados no se borrarán.`))return;
+ button.disabled=true;button.textContent="Retirando...";
+ try{const d=await api("/api/admin/users/"+encodeURIComponent(id),{action:"reset-safety"});toast(d.message||"Restricción retirada");await loadAdminStats();}
+ catch(e){toast(e.message);button.disabled=false;button.textContent="Retirar restricción";}
 }
 
 async function giftMessages(id,username,amount,button){
