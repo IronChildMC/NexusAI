@@ -279,4 +279,5 @@ Si el usuario no está de acuerdo con estas condiciones, deberá dejar de utiliz
 **NEXUS AI — Proyecto independiente de inteligencia artificial.**
 
 Contacto para incidencias: jacogalcraft@outlook.com
-Pagina oficial de Github: https://github.com/IronChildMC/NexusAI
+
+Página oficial de Github: https://github.com/IronChildMC/NexusAI
