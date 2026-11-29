@@ -53,6 +53,17 @@
 .welcome-terms-card .primary{width:100%;margin-top:8px}
 
 
+
+.moderation-notice{max-width:900px;margin:0 auto 22px;padding:17px 18px;border:1px solid #8a6535;background:linear-gradient(145deg,#2b2116,#171722);border-radius:15px;box-shadow:0 10px 32px #0004;display:flex;gap:13px;align-items:flex-start;animation:riseIn .3s ease both}
+.moderation-notice .moderation-symbol{width:34px;height:34px;flex:0 0 34px;border-radius:11px;display:grid;place-items:center;background:#59401f;color:#ffd27b;font-weight:900;font-size:18px}
+.moderation-notice .moderation-content{min-width:0;flex:1}
+.moderation-notice h3{margin:0 0 5px;color:#ffda91;font-size:14px}
+.moderation-notice p{margin:4px 0;color:#e3d9c8;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.moderation-notice .moderation-meta{color:#c4ad83;font-size:11px;margin-top:8px}
+.moderation-notice.is-blocked{border-color:#a7435b;background:linear-gradient(145deg,#321923,#17131e)}
+.moderation-notice.is-blocked .moderation-symbol{background:#562536;color:#ff9bad}
+.moderation-notice.is-blocked h3{color:#ff9bad}
+
 </style>
 </head>
 <body>
@@ -245,7 +256,7 @@
   <p id="blockedUsername"></p>
   <div class="blocked-countdown" id="blockedCountdown">Calculando...</div>
   <div class="blocked-reason" id="blockedReason">La cuenta tiene una restricción activa.</div>
-  <p>Tus conversaciones y datos se han eliminado. Podrás volver a utilizar NEXUS cuando termine el bloqueo.</p>
+  <p>Tu cuenta, tus conversaciones y tus datos se conservan. Podrás volver a utilizar NEXUS cuando termine el bloqueo.</p>
   <button class="primary" onclick="logout()">Cerrar sesión</button>
   <button class="bug-report" type="button" onclick="reportBug()">¿Has encontrado un error? <span>Informar de un bug</span></button>
  </div>
@@ -365,7 +376,11 @@ async function generateImage(){
  button.textContent="Generando imagen...";
  try{
   const data=await api("/api/images/generate",{prompt:prompt.trim()});
-  if(data.moderationNotice){toast(data.moderationNotice);if(data.safety?.accountBlocked){showBlockedScreen(data.safety,currentUser?.username);return;}}
+  if(data.moderationNotice){
+   addModerationNotice(data);
+   if(data.safety?.accountBlocked||data.accountBlocked)showBlockedScreen(data.safety||data,currentUser?.username);
+   return;
+  }
   updateUsage(data.usage);
 
   const box=document.getElementById("messages");
@@ -391,7 +406,13 @@ async function generateImage(){
   box.scrollTop=box.scrollHeight;
   toast("Imagen generada. No se ha almacenado.");
  }catch(error){
-  toast(error.message);
+  if(error.data?.accountBlocked){
+   showBlockedScreen(error.data.safety||error.data,currentUser?.username);
+  }else if(error.data?.safety){
+   addModerationNotice(error.data,error.message);
+  }else{
+   toast(error.message);
+  }
  }finally{
   button.disabled=false;
   button.textContent="✦ Crear imagen · 10 usos";
@@ -399,8 +420,13 @@ async function generateImage(){
 }
 
 function toast(message){
- const el=document.getElementById("toast");
- el.textContent=message;
+ let el=document.getElementById("toast");
+ if(!el){
+  el=document.createElement("div");
+  el.id="toast";
+  document.body.appendChild(el);
+ }
+ el.textContent=String(message??"");
  el.style.display="block";
  clearTimeout(window.toastTimer);
  window.toastTimer=setTimeout(()=>el.style.display="none",3000);
@@ -632,6 +658,51 @@ function addMessage(role,text){
  box.scrollTop=box.scrollHeight;
 }
 
+function addModerationNotice(data={}, fallbackMessage="Esta acción no está disponible por las normas de uso."){
+ const box=document.getElementById("messages");
+ if(!box)return;
+ document.getElementById("welcome")?.remove();
+ const safety=data.safety||{};
+ const blocked=!!(data.accountBlocked||safety.accountBlocked);
+ const card=document.createElement("section");
+ card.className="moderation-notice"+(blocked?" is-blocked":"");
+ const symbol=document.createElement("div");
+ symbol.className="moderation-symbol";
+ symbol.textContent=blocked?"!":"i";
+ const content=document.createElement("div");
+ content.className="moderation-content";
+ const heading=document.createElement("h3");
+ heading.textContent=blocked?"Cuenta bloqueada temporalmente":"Aviso de moderación de NEXUS";
+ const message=document.createElement("p");
+ message.textContent=data.moderationNotice||data.error||fallbackMessage;
+ content.append(heading,message);
+ if(data.reason||safety.lastReason){
+  const reason=document.createElement("p");
+  reason.textContent="Motivo: "+(data.reason||safety.lastReason);
+  content.appendChild(reason);
+ }
+ const count=data.warningCount??safety.warnings;
+ if(count!==undefined&&count!==null){
+  const meta=document.createElement("div");
+  meta.className="moderation-meta";
+  meta.textContent="Avisos acumulados: "+count+" de 3";
+  content.appendChild(meta);
+ }
+ if(safety.imagesBlocked||safety.giftsBlocked||safety.advancedModelsBlocked){
+  const restrictions=document.createElement("p");
+  const items=[];
+  if(safety.imagesBlocked)items.push("generación de imágenes");
+  if(safety.giftsBlocked)items.push("recepción de usos regalados");
+  if(safety.advancedModelsBlocked)items.push("modelos Smart y Ultra");
+  restrictions.textContent="Restricciones activas: "+items.join(", ")+".";
+  content.appendChild(restrictions);
+ }
+ card.append(symbol,content);
+ box.appendChild(card);
+ box.scrollTop=box.scrollHeight;
+ return card;
+}
+
 async function sendMessage(){
  const input=document.getElementById("messageInput");
  const message=input.value.trim();
@@ -652,7 +723,12 @@ async function sendMessage(){
    fileContext:pendingFileContext,
    model:selectedModel
   });
-  if(d.moderationNotice){toast(d.moderationNotice);if(d.safety?.accountBlocked){showBlockedScreen(d.safety,currentUser?.username);return;}}
+  if(d.moderationNotice){
+   loading.remove();
+   addModerationNotice(d);
+   if(d.safety?.accountBlocked||d.accountBlocked)showBlockedScreen(d.safety||d,currentUser?.username);
+   return;
+  }
   currentConversation=d.conversationId;
   pendingFileContext="";
   pendingFileName="";
@@ -663,7 +739,13 @@ async function sendMessage(){
   await loadHistory();
  }catch(e){
   loading.remove();
-  addMessage("assistant","**Error:** "+e.message);
+  if(e.data?.accountBlocked){
+   showBlockedScreen(e.data.safety||e.data,currentUser?.username);
+  }else if(e.data?.safety){
+   addModerationNotice(e.data,e.message);
+  }else{
+   addMessage("assistant","**Error:** "+e.message);
+  }
  }finally{
   input.disabled=false;
   document.getElementById("sendBtn").disabled=false;
