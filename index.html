@@ -214,6 +214,16 @@
      </div>
     </div>
     <div class="card">
+     <h3>Navegadores bloqueados</h3>
+     <p class="muted">Bloqueos antiguos de navegador registrados por NEXUS. Puedes retirar un bloqueo para permitir que ese navegador vuelva a registrarse si hay plazas disponibles.</p>
+     <div class="table-wrap">
+      <table>
+       <thead><tr><th>Usuario asociado</th><th>Motivo</th><th>Fecha</th><th>Acciones</th></tr></thead>
+       <tbody id="bansTable"><tr><td colspan="4">Cargando bloqueos...</td></tr></tbody>
+      </table>
+     </div>
+    </div>
+    <div class="card">
      <h3>Informes de errores</h3>
      <p class="muted">Registro global de incidencias. El número BUG se asigna automáticamente y no se repite.</p>
      <div class="table-wrap">
@@ -793,8 +803,70 @@ async function savePreferences(){
  }catch(e){toast(e.message)}
 }/* ADMINISTRACIÓN Y REGALOS */
 
+async function loadBans(){
+ const table=document.getElementById("bansTable");
+ if(!table)return;
+ table.innerHTML="<tr><td colspan=\"4\">Cargando bloqueos...</td></tr>";
+ try{
+  const data=await api("/api/admin/bans");
+  const bans=Array.isArray(data.bans)?data.bans:[];
+  table.innerHTML="";
+  if(!bans.length){
+   table.innerHTML="<tr><td colspan=\"4\">No hay navegadores bloqueados.</td></tr>";
+   return;
+  }
+  bans.forEach(ban=>{
+   const tr=document.createElement("tr");
+   const username=document.createElement("td");
+   username.textContent=ban.username||"No identificado";
+   const reason=document.createElement("td");
+   reason.textContent=ban.reason||"Sin motivo indicado";
+   reason.style.whiteSpace="normal";
+   reason.style.minWidth="180px";
+   const date=document.createElement("td");
+   const rawDate=ban.created_at||"";
+   const parsedDate=rawDate?new Date(rawDate):null;
+   date.textContent=parsedDate&&!Number.isNaN(parsedDate.getTime())?parsedDate.toLocaleString("es-ES"):String(rawDate||"—");
+   const actions=document.createElement("td");
+   const button=document.createElement("button");
+   button.className="reset-safety-btn";
+   button.textContent="Retirar bloqueo";
+   button.onclick=()=>unbanBrowser(ban.id,ban.username||"este navegador",button);
+   actions.appendChild(button);
+   tr.append(username,reason,date,actions);
+   table.appendChild(tr);
+  });
+ }catch(error){
+  table.innerHTML="";
+  const row=document.createElement("tr");
+  const cell=document.createElement("td");
+  cell.colSpan=4;
+  cell.textContent="No se pudieron cargar los bloqueos: "+(error.message||"Error desconocido");
+  row.appendChild(cell);
+  table.appendChild(row);
+ }
+}
+
+async function unbanBrowser(id,username,button){
+ if(!id){toast("El bloqueo no tiene un identificador válido.");return;}
+ if(!confirm(`¿Retirar el bloqueo de \"${username}\"?`))return;
+ button.disabled=true;
+ button.textContent="Retirando...";
+ try{
+  const result=await api("/api/admin/bans/"+encodeURIComponent(id),{action:"unban"});
+  toast(result.message||"Bloqueo retirado correctamente.");
+  await loadBans();
+ }catch(error){
+  toast(error.message||"No se pudo retirar el bloqueo.");
+  button.disabled=false;
+  button.textContent="Retirar bloqueo";
+ }
+}
+
 async function loadAdminStats(){
  if(!currentUser?.admin)return;
+ // Cargar los bloqueos en paralelo; un fallo aquí no debe impedir cargar las cuentas.
+ loadBans();
  const table=document.getElementById("usersTable");
  table.innerHTML="<tr><td colspan='10'>Cargando...</td></tr>";
  try{
