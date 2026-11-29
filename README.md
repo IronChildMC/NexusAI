@@ -123,9 +123,16 @@ Las sanciones establecidas son las siguientes:
 - Bloqueo temporal de la cuenta completa.
 - Duración del bloqueo: 50 horas.
 
+**Caducidad de las sanciones**
+- Las restricciones del primer y segundo aviso se desactivan automáticamente al cumplirse las 24 horas desde su aplicación.
+- El bloqueo completo de la cuenta correspondiente al tercer aviso se desactiva automáticamente al cumplirse las 50 horas.
+- Una vez finalizado el plazo, el usuario recupera el acceso a las funciones que tenía restringidas por esa sanción.
+- La finalización de una sanción no elimina los avisos acumulados: estos permanecen registrados en la cuenta.
+- Los plazos se cuentan desde el momento en que se aplica la sanción.
+
 Los avisos acumulados no desaparecen automáticamente cuando termina una restricción temporal.
 
-El administrador podrá revisar incidencias y, cuando corresponda, retirar una restricción temporal. Esto no implica necesariamente eliminar los avisos acumulados.
+El administrador podrá revisar incidencias y, cuando corresponda, retirar una restricción temporal antes de que finalice su plazo. Esto no implica necesariamente eliminar los avisos acumulados.
 
 El incumplimiento grave o los intentos de manipular el sistema podrán dar lugar a otras medidas, incluida la eliminación de la cuenta.
 
