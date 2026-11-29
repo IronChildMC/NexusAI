@@ -219,6 +219,19 @@
  </main>
 </div>
 
+ <div id="blockedScreen" class="blocked-screen hidden">
+ <div class="blocked-card">
+  <div class="blocked-icon">!</div>
+  <h1>Cuenta bloqueada temporalmente</h1>
+  <p id="blockedUsername"></p>
+  <div class="blocked-countdown" id="blockedCountdown">Calculando...</div>
+  <div class="blocked-reason" id="blockedReason">La cuenta tiene una restricción activa.</div>
+  <p>Tus conversaciones y datos se han eliminado. Podrás volver a utilizar NEXUS cuando termine el bloqueo.</p>
+  <button class="primary" onclick="logout()">Cerrar sesión</button>
+  <button class="bug-report" type="button" onclick="reportBug()">¿Has encontrado un error? <span>Informar de un bug</span></button>
+ </div>
+</div>
+ 
 <script>
 const API_URL="https://nexus-ai.jacogalcraft.workers.dev";
 function getNexusDeviceId(){
