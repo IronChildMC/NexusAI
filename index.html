@@ -44,6 +44,15 @@
 
 .safety-pill{display:inline-flex;align-items:center;padding:5px 8px;border-radius:8px;font-size:11px;font-weight:750;white-space:normal;line-height:1.35}.safety-ok{background:#12352c;color:#79e6b9}.safety-warn{background:#3a2c16;color:#ffd27b}.safety-block{background:#401c29;color:#ff9bad}.safety-cell{white-space:normal;min-width:145px;max-width:230px;line-height:1.45}.reset-safety-btn{background:#202d42;color:#b9d7ff;border:1px solid #385477;border-radius:8px;padding:8px 10px;font-size:11px}.blocked-screen{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 50% 10%,#492039 0,transparent 55%),#080910}.blocked-card{width:min(520px,100%);padding:34px;background:linear-gradient(145deg,#191522,#10121d);border:1px solid #ff718b55;border-radius:22px;box-shadow:0 24px 90px #000b;text-align:center}.blocked-icon{width:58px;height:58px;border-radius:18px;margin:0 auto 18px;display:grid;place-items:center;background:#47202c;color:#ff9bad;font-size:28px}.blocked-card h1{font-size:25px;margin:0 0 10px}.blocked-card p{color:#b8b5c8;line-height:1.6}.blocked-countdown{font-size:clamp(25px,7vw,38px);font-weight:850;letter-spacing:1px;color:#ff9bad;margin:22px 0}.blocked-reason{padding:12px;background:#ffffff09;border:1px solid #ffffff12;border-radius:10px;font-size:13px;color:#ddd5e8;margin:16px 0}.blocked-card button{width:100%;margin-top:10px}
 
+
+.welcome-terms{position:fixed;inset:0;z-index:1100;display:grid;place-items:center;padding:22px;background:#070810df;backdrop-filter:blur(12px)}
+.welcome-terms-card{width:min(500px,100%);padding:32px;background:linear-gradient(145deg,#191827,#10121d);border:1px solid #9b7bff66;border-radius:22px;box-shadow:0 24px 90px #000b;text-align:center;animation:riseIn .35s ease both}
+.welcome-terms-logo{font-size:25px;font-weight:900;letter-spacing:3px}.welcome-terms-card h2{font-size:25px;margin:17px 0 10px}.welcome-terms-card p{color:#b8b5c8;line-height:1.65;font-size:14px}
+.welcome-terms-link{display:block;margin:20px 0;padding:13px;border:1px solid #55428a;border-radius:12px;background:#211b36;color:#cbbcff;text-decoration:none;font-weight:750}
+.welcome-terms-link:hover{border-color:var(--accent);background:#2b2247}
+.welcome-terms-card .primary{width:100%;margin-top:8px}
+
+
 </style>
 </head>
 <body>
@@ -232,6 +241,17 @@
  </div>
 </div>
  
+
+<div id="welcomeTerms" class="welcome-terms hidden" role="dialog" aria-modal="true" aria-labelledby="welcomeTermsTitle">
+ <div class="welcome-terms-card">
+  <div class="welcome-terms-logo">NEXUS<span style="color:var(--accent)">AI</span></div>
+  <h2 id="welcomeTermsTitle">¡Bienvenido a NEXUS AI!</h2>
+  <p id="welcomeTermsMessage">Tu cuenta se ha creado correctamente. Antes de empezar, te recomendamos consultar los términos y condiciones, las normas de uso y la información sobre los servicios externos que hacen posible NEXUS AI.</p>
+  <a class="welcome-terms-link" href="https://ironchildmc.github.io/NexusAI/README.md" target="_blank" rel="noopener noreferrer">Leer términos y condiciones ↗</a>
+  <button class="primary" type="button" onclick="closeWelcomeTerms()">Continuar a NEXUS AI</button>
+ </div>
+</div>
+
 <script>
 const API_URL="https://nexus-ai.jacogalcraft.workers.dev";
 function getNexusDeviceId(){
@@ -421,7 +441,18 @@ async function register(){
   currentUser=d.user;
   if(d.safety?.accountBlocked){showBlockedScreen(d.safety,d.user?.username);return;}
   await startApp(d.user,d.usage,d.safety);
+  showWelcomeTerms(d.user?.username);
  }catch(e){toast(e.message||"No se pudo crear la cuenta")}
+}
+
+function showWelcomeTerms(username=""){
+ const modal=document.getElementById("welcomeTerms");
+ const message=document.getElementById("welcomeTermsMessage");
+ if(message)message.textContent=(username?"¡Hola, "+username+"! ":"")+"Tu cuenta se ha creado correctamente. Antes de empezar, te recomendamos consultar los términos y condiciones, las normas de uso y la información sobre los servicios externos que hacen posible NEXUS AI.";
+ if(modal)modal.classList.remove("hidden");
+}
+function closeWelcomeTerms(){
+ document.getElementById("welcomeTerms")?.classList.add("hidden");
 }
 
 async function startApp(user,usage,safety=null){
